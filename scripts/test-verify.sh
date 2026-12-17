@@ -25,7 +25,7 @@ cat > bin/npm <<'STUB'
 [[ ${PWD##*/} == web ]] || exit 90
 echo "${0##*/} $*" >> ../steps
 case "${FAIL:-}:$*" in
-  install:ci) exit 7 ;;
+  install:'ci --ignore-scripts') exit 7 ;;
   tests:'run test:first') echo 'private fixture output'; exit 11 ;;
   tests:'run test:second') exit 12 ;;
 esac
@@ -49,12 +49,12 @@ verify 0 --web-only --full
 sort steps | diff -u expected -
 verify 2 --go-only --web-only
 FAIL=install verify 1 --web-only --keep-going
-diff -u <(echo 'npm ci') steps
-grep -Fq 'npm ci) (exit 7)' log
+diff -u <(echo 'npm ci --ignore-scripts') steps
+grep -Fq 'npm ci --ignore-scripts) (exit 7)' log
 
 mkdir web/node_modules
 verify 0 --web-only
-grep -Ev '^npm ci$|^npx biome |^npm run build:' expected | diff -u - <(sort steps)
+grep -Ev '^npm ci --ignore-scripts$|^npx biome |^npm run build:' expected | diff -u - <(sort steps)
 
 # Keep failure tests independent of suite names and ordering in the app.
 echo '{"scripts":{"test:first":"x","test:second":"y","test:last":"z"}}' > web/package.json

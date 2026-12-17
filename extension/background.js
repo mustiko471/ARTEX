@@ -45,11 +45,33 @@ async function getActiveTabId() {
   return tab ? tab.id : null;
 }
 
+function validateServerUrl(raw) {
+  let u;
+  try {
+    u = new URL(raw);
+  } catch {
+    return { ok: false, error: "Invalid ARTEX URL." };
+  }
+  if (u.protocol === "https:") {
+    return { ok: true, url: raw.replace(/\/+$/, "") };
+  }
+  const host = u.hostname.toLowerCase();
+  const isLoopback = host === "localhost" || host === "127.0.0.1" || host === "::1" || host === "[::1]";
+  if (u.protocol === "http:" && isLoopback) {
+    return { ok: true, url: raw.replace(/\/+$/, "") };
+  }
+  return { ok: false, error: "Remote ARTEX URLs must use https:// (http:// is allowed only for localhost/127.0.0.1)." };
+}
+
 async function start() {
   if (session.capturing) return { ok: true };
   const { serverUrl, token } = await getConfig();
   if (!serverUrl || !token) {
     return { ok: false, error: "Set the ARTEX URL and token first." };
+  }
+  const checked = validateServerUrl(serverUrl);
+  if (!checked.ok) {
+    return { ok: false, error: checked.error };
   }
   const tabId = await getActiveTabId();
   if (tabId == null) return { ok: false, error: "No active tab." };
@@ -145,9 +167,15 @@ async function flush() {
     await saveState();
     return;
   }
+  const checked = validateServerUrl(serverUrl);
+  if (!checked.ok) {
+    session.lastError = checked.error;
+    await saveState();
+    return;
+  }
   const batch = session.queue.splice(0, FLUSH_AT);
   try {
-    const res = await fetch(`${serverUrl}/api/traffic/ingest`, {
+    const res = await fetch(`${checked.url}/api/traffic/ingest`, {
       method: "POST",
       headers: { "Authorization": `Bearer ${token}`, "Content-Type": "application/json" },
       body: JSON.stringify({ exchanges: batch }),

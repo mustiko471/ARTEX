@@ -31,6 +31,7 @@ services:
       POSTGRES_USER: ${POSTGRES_USER:-artex}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Please set POSTGRES_PASSWORD in .env}
       POSTGRES_DB: ${POSTGRES_DB:-artex}
+      POSTGRES_HOST_AUTH_METHOD: scram-sha-256
     volumes:
       - pgdata:/var/lib/postgresql/data
     healthcheck:
@@ -129,6 +130,7 @@ services:
 
   artex-runner:
     image: ghcr.io/baarai/artex-runner:${ARTEX_IMAGE_TAG:-0.7.1}
+    read_only: true
     # The runner dials the engine socket (it is the one service that holds it)
     # and chowns each task's workspace and audit directories to the worker
     # (sandbox/docker.go), so it keeps CHOWN only, as the Helm runner does,
@@ -196,7 +198,10 @@ services:
       ARTEX_CAPTURE_UPSTREAM: ${ARTEX_CAPTURE_UPSTREAM-artex:8788}
       ARTEX_CAPTURE_NET: ${ARTEX_CAPTURE_NET:-capture-net}
     healthcheck:
-      test: ["CMD-SHELL", "curl -fsS -H \"Authorization: Bearer $$ARTEX_RUNNER_TOKEN\" http://127.0.0.1:8789/v1/health"]
+      # Pass Authorization via stdin (--config -) using shell builtin printf so
+      # the expanded secret never appears in curl's /proc/<pid>/cmdline, while
+      # staying compatible with 0.7.1 prebuilt GHCR images that predate -healthcheck.
+      test: ["CMD-SHELL", "if /usr/local/bin/artex-runner -healthcheck 2>/dev/null; then exit 0; fi; printf 'header = \"Authorization: Bearer %s\"\\n' \"$$ARTEX_RUNNER_TOKEN\" | curl -fsS --config - http://127.0.0.1:8789/v1/health"]
       interval: 5s
       timeout: 3s
       retries: 10

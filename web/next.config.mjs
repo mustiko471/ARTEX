@@ -11,10 +11,8 @@ const nextConfig = {
   // Prevent a parent directory's lockfile from affecting root inference and asset path generation.
   turbopack: { root: fileURLToPath(new URL(".", import.meta.url)) },
   reactCompiler: true,
-  // Allow accessing dev resources (HMR) from LAN IPs; add or remove as needed.
-  // In dev, allow any IPv4 origin to access /_next/* and HMR (unaffected by LAN IP changes).
-  // Note: Next forbids a bare "*" for security; use segmented wildcards — "*.*.*.*" matches any IPv4.
-  allowedDevOrigins: ["*.*.*.*"],
+  // Restrict dev HMR/asset origins to loopback by default; add a specific LAN IP here only when needed.
+  allowedDevOrigins: ["localhost", "127.0.0.1"],
   compiler: {
     removeConsole: process.env.NODE_ENV === "production",
   },

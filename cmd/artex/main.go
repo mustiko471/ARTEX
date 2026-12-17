@@ -96,6 +96,11 @@ func main() {
 	server.RunExecShimIfRequested(os.Args)
 	// Before any listener or child exists: keep the secrets out of /proc/<pid>/environ.
 	server.SealProcessEnv()
+	// Prevent Norma's Grep tool from running `npm install -g @vscode/ripgrep` at
+	// runtime if `rg` is absent on PATH (falls back cleanly to pure-Go grep).
+	if os.Getenv("NORMA_RIPGREP_NO_INSTALL") == "" {
+		_ = os.Setenv("NORMA_RIPGREP_NO_INSTALL", "1")
+	}
 	os.Exit(run())
 }
 

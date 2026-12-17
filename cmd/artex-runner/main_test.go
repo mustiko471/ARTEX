@@ -2,6 +2,8 @@ package main
 
 import (
 	"net"
+	"net/http"
+	"net/http/httptest"
 	"reflect"
 	"strings"
 	"testing"
@@ -176,5 +178,47 @@ func TestRunnerTokenRefusesAMissingOrUnexpandedToken(t *testing.T) {
 		if token, err := runnerToken(); err != nil || token != ok {
 			t.Errorf("runnerToken() with %q: token %q, error %v; want the token", ok, token, err)
 		}
+	}
+}
+
+func TestHealthcheckAddr(t *testing.T) {
+	cases := map[string]string{
+		":8789":          "127.0.0.1:8789",
+		"0.0.0.0:8789":   "127.0.0.1:8789",
+		"[::]:8789":      "127.0.0.1:8789",
+		"127.0.0.1:9999": "127.0.0.1:9999",
+		"bad-addr":       "127.0.0.1:8789",
+	}
+	for in, want := range cases {
+		if got := healthcheckAddr(in); got != want {
+			t.Errorf("healthcheckAddr(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
+
+func TestRunHealthcheck(t *testing.T) {
+	const wantTok = "secret-runner-tok"
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/v1/health" {
+			http.Error(w, "not found", http.StatusNotFound)
+			return
+		}
+		if r.Header.Get("Authorization") != "Bearer "+wantTok {
+			http.Error(w, "unauthorized", http.StatusUnauthorized)
+			return
+		}
+		w.WriteHeader(http.StatusOK)
+	}))
+	defer srv.Close()
+
+	addr := strings.TrimPrefix(srv.URL, "http://")
+	if code := runHealthcheck(addr, wantTok); code != 0 {
+		t.Fatalf("valid healthcheck exited %d, want 0", code)
+	}
+	if code := runHealthcheck(addr, "wrong"); code == 0 {
+		t.Fatal("wrong token healthcheck exited 0, want non-zero")
+	}
+	if code := runHealthcheck(addr, ""); code == 0 {
+		t.Fatal("empty token healthcheck exited 0, want non-zero")
 	}
 }

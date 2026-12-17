@@ -35,15 +35,9 @@ done
 # leading zeros, which $((KEEP + 1)) would read as octal.
 case "$KEEP" in (*[!0-9]*|''|0*) echo "--keep must be a positive integer" >&2; exit 2 ;; esac
 
-# Compose reads .env for credentials; source it for the dump command too.
-if [ -f .env ]; then
-  set -a
-  # shellcheck disable=SC1091
-  . ./.env
-  set +a
-fi
-PGUSER_NAME="${POSTGRES_USER:-artex}"
-PGDATABASE_NAME="${POSTGRES_DB:-artex}"
+# Do NOT source .env on the host (sourcing executes $(...) / backticks in values).
+# pg_dump reads $POSTGRES_USER and $POSTGRES_DB from the postgres container's own
+# environment instead, matching hardening/apply-intercept-rules.sh.
 
 mkdir -p "$OUTPUT_DIR"
 TS=$(date -u +%Y%m%dT%H%M%SZ)
@@ -70,7 +64,7 @@ detect_compose() {
 }
 detect_compose || { echo "Compose v2 ('docker compose' or standalone 'docker-compose' v2) not found" >&2; exit 1; }
 
-if ! "${COMPOSE_CMD[@]}" exec -T postgres pg_dump -U "$PGUSER_NAME" "$PGDATABASE_NAME" | gzip > "$DB_OUT"; then
+if ! "${COMPOSE_CMD[@]}" exec -T postgres sh -c 'exec pg_dump -U "${POSTGRES_USER:-artex}" "${POSTGRES_DB:-artex}"' | gzip > "$DB_OUT"; then
   rm -f "$DB_OUT"
   echo "pg_dump failed (is the stack running?)" >&2
   exit 1

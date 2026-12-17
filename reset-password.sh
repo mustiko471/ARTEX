@@ -264,14 +264,38 @@ else
     detect_compose || die "--exec compose was specified, but neither 'docker compose' nor standalone 'docker-compose' v2 was detected"
   fi
 
+  # Read a single KEY=VALUE entry from .env literally (no shell sourcing/expansion),
+  # so a password or tampered .env containing $(...) or backticks cannot execute code.
+  dotenv_get() {
+    local want="$1" file="${2:-.env}" line key val=""
+    [[ -f "$file" ]] || return 0
+    while IFS= read -r line || [[ -n "$line" ]]; do
+      line="${line%$'\r'}"
+      [[ -z "$line" || "$line" == \#* ]] && continue
+      [[ "$line" == export\ * ]] && line="${line#export }"
+      [[ "$line" == *=* ]] || continue
+      key="${line%%=*}"
+      key="${key#"${key%%[![:space:]]*}"}"
+      key="${key%"${key##*[![:space:]]}"}"
+      [[ "$key" == "$want" ]] || continue
+      val="${line#*=}"
+      if [[ ${#val} -ge 2 && "$val" == \"*\" ]]; then
+        val="${val:1:${#val}-2}"
+      elif [[ ${#val} -ge 2 && "$val" == \'*\' ]]; then
+        val="${val:1:${#val}-2}"
+      fi
+    done < "$file"
+    printf '%s' "$val"
+  }
+
   # psql credentials inside the container: command line first, then POSTGRES_* from .env, then compose defaults (artex)
-  if [[ -f .env ]]; then
-    # shellcheck disable=SC1091
-    set -a; . ./.env; set +a
-  fi
-  DUSER="${USER:-${POSTGRES_USER:-artex}}"
-  DNAME="${DBNAME:-${POSTGRES_DB:-artex}}"
+  ENV_PG_USER="$(dotenv_get POSTGRES_USER)"
+  ENV_PG_DB="$(dotenv_get POSTGRES_DB)"
+  ENV_PG_PASS="$(dotenv_get POSTGRES_PASSWORD)"
+  DUSER="${USER:-${ENV_PG_USER:-${POSTGRES_USER:-artex}}}"
+  DNAME="${DBNAME:-${ENV_PG_DB:-${POSTGRES_DB:-artex}}}"
   [[ -n "$DBPASS" ]] && export PGPASSWORD="$DBPASS"
+  [[ -z "${PGPASSWORD:-}" && -n "$ENV_PG_PASS" ]] && export PGPASSWORD="$ENV_PG_PASS"
   [[ -z "${PGPASSWORD:-}" && -n "${POSTGRES_PASSWORD:-}" ]] && export PGPASSWORD="$POSTGRES_PASSWORD"
 
   info "target: psql -U $DUSER -d $DNAME inside container $CONTAINER (exec=$EXEC_KIND)"

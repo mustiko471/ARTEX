@@ -167,7 +167,7 @@ if want_web; then
   check_web() {
     local suites suite before=${#FAILED_STEPS[@]}
     if [ ! -d web/node_modules ] || [ web/package-lock.json -nt web/node_modules ]; then
-      web_step npm ci
+      web_step npm ci --ignore-scripts
       if [ "${#FAILED_STEPS[@]}" -gt "$before" ]; then
         printf 'Skipping dependent web checks after npm ci failed.\n' >&2
         return 0

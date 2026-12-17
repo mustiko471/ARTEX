@@ -12,11 +12,32 @@ async function refreshState() {
   $("error").textContent = st.capturing ? "" : (st.lastError || "");
 }
 
+function validateServerUrl(raw) {
+  let u;
+  try {
+    u = new URL(raw);
+  } catch {
+    return "Invalid ARTEX URL (include http:// or https://).";
+  }
+  if (u.protocol === "https:") return "";
+  const host = u.hostname.toLowerCase();
+  const isLoopback = host === "localhost" || host === "127.0.0.1" || host === "::1" || host === "[::1]";
+  if (u.protocol === "http:" && isLoopback) return "";
+  return "Remote ARTEX URLs must use https:// (http:// is allowed only for localhost/127.0.0.1).";
+}
+
 $("save").addEventListener("click", async () => {
-  await chrome.storage.local.set({
-    serverUrl: $("serverUrl").value.trim(),
-    token: $("token").value.trim(),
-  });
+  const serverUrl = $("serverUrl").value.trim();
+  const token = $("token").value.trim();
+  if (serverUrl) {
+    const err = validateServerUrl(serverUrl);
+    if (err) {
+      $("error").textContent = err;
+      return;
+    }
+  }
+  $("error").textContent = "";
+  await chrome.storage.local.set({ serverUrl, token });
   $("save").textContent = "Saved ✓";
   setTimeout(() => ($("save").textContent = "Save settings"), 1200);
 });

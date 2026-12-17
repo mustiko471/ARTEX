@@ -23,7 +23,7 @@ set_env(){
     { print }
     END { if (!found) print k "=" v }
   ' .env > "$tmp"
-  chmod --reference=.env "$tmp" 2>/dev/null || true
+  chmod --reference=.env "$tmp" 2>/dev/null || chmod 600 "$tmp"
   mv "$tmp" .env
 }
 
@@ -316,6 +316,7 @@ install_docker(){
   normalize_env
   if [ ! -f .env ]; then
     cp .env.example .env 2>/dev/null || true
+    chmod 600 .env 2>/dev/null || true
     local pw key
     pw="$(ask 'Postgres password (press Enter to generate randomly)' "$(rand)")"
     key="$(ask 'ANTHROPIC_API_KEY (may be empty, configure later in the UI)' '')"
@@ -323,7 +324,8 @@ install_docker(){
     sed -i.bak "s|^ANTHROPIC_API_KEY=.*|ANTHROPIC_API_KEY=$(sed_repl "$key")|" .env
     rm -f .env.bak
     normalize_env
-    ok ".env generated (POSTGRES_PASSWORD set)"
+    chmod 600 .env
+    ok ".env generated (POSTGRES_PASSWORD set, mode 0600)"
   else
     info "reusing existing .env"
   fi

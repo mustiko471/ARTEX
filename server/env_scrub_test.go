@@ -135,3 +135,19 @@ func TestOTLPHeadersAreStartupSecrets(t *testing.T) {
 		t.Fatalf("environment after sealing = %q, want only the endpoint", env)
 	}
 }
+
+func TestScrubSecretEnvClearsRunnerToken(t *testing.T) {
+	if !isSecretName("ARTEX_RUNNER_TOKEN") {
+		t.Fatal("ARTEX_RUNNER_TOKEN must be included in secretEnv so SealProcessEnv and ScrubSecretEnv protect it")
+	}
+	for _, k := range secretEnv {
+		t.Setenv(k, os.Getenv(k))
+	}
+	t.Setenv("ARTEX_RUNNER_TOKEN", "synthetic-runner-secret")
+
+	ScrubSecretEnv()
+
+	if _, ok := os.LookupEnv("ARTEX_RUNNER_TOKEN"); ok {
+		t.Fatal("ARTEX_RUNNER_TOKEN is still set after ScrubSecretEnv")
+	}
+}

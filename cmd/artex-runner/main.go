@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"flag"
 	"fmt"
 	"log"
 	"net"
@@ -251,12 +252,60 @@ func runnerToken() (string, error) {
 	return token, nil
 }
 
+func healthcheckAddr(listenAddr string) string {
+	host, port, err := net.SplitHostPort(listenAddr)
+	if err != nil {
+		return "127.0.0.1:8789"
+	}
+	if host == "" || host == "0.0.0.0" || host == "::" {
+		host = "127.0.0.1"
+	}
+	return net.JoinHostPort(host, port)
+}
+
+func runHealthcheck(addr, token string) int {
+	if token == "" {
+		fmt.Fprintln(os.Stderr, "[runner] healthcheck: ARTEX_RUNNER_TOKEN is empty")
+		return 1
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, "http://"+healthcheckAddr(addr)+"/v1/health", nil)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "[runner] healthcheck: %v\n", err)
+		return 1
+	}
+	req.Header.Set("Authorization", "Bearer "+token)
+	resp, err := (&http.Client{Timeout: 3 * time.Second}).Do(req)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "[runner] healthcheck: %v\n", err)
+		return 1
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		fmt.Fprintf(os.Stderr, "[runner] healthcheck: HTTP %d\n", resp.StatusCode)
+		return 1
+	}
+	return 0
+}
+
 func main() {
+	healthcheck := flag.Bool("healthcheck", false, "probe the local runner /v1/health endpoint using ARTEX_RUNNER_TOKEN from the environment and exit")
+	flag.Parse()
+
+	addr := envOr("ARTEX_RUNNER_ADDR", sandbox.DefaultRunnerAddr)
+	if *healthcheck {
+		token, err := runnerToken()
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "[runner] healthcheck: %v\n", err)
+			os.Exit(1)
+		}
+		os.Exit(runHealthcheck(addr, token))
+	}
 	token, err := runnerToken()
 	if err != nil {
 		log.Fatalf("[runner] %v", err)
 	}
-	addr := envOr("ARTEX_RUNNER_ADDR", sandbox.DefaultRunnerAddr)
 	backend, err := buildBackend()
 	if err != nil {
 		log.Fatalf("[runner] %v", err)

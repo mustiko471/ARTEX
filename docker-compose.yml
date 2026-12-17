@@ -143,6 +143,7 @@ services:
       context: .
       dockerfile: Dockerfile.runner
     image: artex-runner:local
+    read_only: true
     # The runner dials the engine socket (it is the one service that holds it)
     # and chowns each task's workspace and audit directories to the worker
     # (sandbox/docker.go), so it keeps CHOWN only, as the Helm runner does,
@@ -211,7 +212,7 @@ services:
       ARTEX_CAPTURE_UPSTREAM: ${ARTEX_CAPTURE_UPSTREAM-artex:8788}
       ARTEX_CAPTURE_NET: ${ARTEX_CAPTURE_NET:-capture-net}
     healthcheck:
-      test: ["CMD-SHELL", "curl -fsS -H \"Authorization: Bearer $$ARTEX_RUNNER_TOKEN\" http://127.0.0.1:8789/v1/health"]
+      test: ["CMD", "/usr/local/bin/artex-runner", "-healthcheck"]
       interval: 5s
       timeout: 3s
       retries: 10
